@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단어 퀘스트</title>
+<link rel="preload" href="fonts/Galmuri11.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* VOICE: a cheerful retro RPG — studying as a quest, short bursts, a little silly.
+   IDEA: the 8-bit RPG dialog window — the Korean line is the NPC's speech, the English is your answer.
+   PICTURE: the card as a black RPG text window with a pixel slime that reacts to right/wrong answers.
+   COLOUR and TYPE: PICO-8 palette on a deep navy field; Galmuri11 pixel font for everything.
+   LAYOUT: title + file button, stage tabs, LV/EXP status, the dialog card, command buttons, the typing window. */
+@font-face{font-family:Galmuri11;src:url(fonts/Galmuri11.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Galmuri11;src:url(fonts/Galmuri11-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:dark;--bg:#1d2b53;--bg2:#141e3d;--k:#000;--w:#fff1e8;--y:#ffec27;--o:#ffa300;--r:#ff004d;--g:#00e436;--dg:#008751;--b:#29adff;--gr:#c2c3c7;--dk:#5f574f;--pk:#ff77a8;--pu:#83769c}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-font-smoothing:none;-moz-osx-font-smoothing:grayscale}
+body{margin:0;min-height:100vh;color:var(--w);font:16px/1.6 Galmuri11,"DotGothic16",monospace;overflow-x:clip;
+ background-color:var(--bg);
+ background-image:linear-gradient(var(--bg2) 2px,transparent 2px),linear-gradient(90deg,var(--bg2) 2px,transparent 2px);
+ background-size:32px 32px}
+button,select,textarea,input{font:inherit;color:inherit}
+.wrap{max-width:780px;margin:0 auto;padding:24px max(4vw,16px) 64px}
+/* pixel frame: notched black outline */
+.px{box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+header{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between}
+h1{margin:0;font-weight:700;font-size:clamp(30px,6vw,44px);line-height:1.05;color:var(--y);text-shadow:4px 4px 0 var(--r),8px 8px 0 var(--k)}
+.sub{margin:10px 0 0;color:var(--gr);font-size:13px}
+.btn{min-height:44px;padding:0 16px;border:0;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;color:var(--k);background:var(--c,var(--gr));
+ box-shadow:inset -4px -4px 0 rgba(0,0,0,.3),inset 4px 4px 0 rgba(255,255,255,.4),-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k);margin:4px}
+.btn:active{transform:translateY(2px);box-shadow:inset 4px 4px 0 rgba(0,0,0,.3),-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+.btn:focus-visible,.tab:focus-visible,.card:focus-visible,textarea:focus-visible,select:focus-visible{outline:4px dashed var(--y);outline-offset:6px}
+.btn[aria-pressed=true]{--c:var(--y)}
+.lbl{font-size:12px;color:var(--b);letter-spacing:.04em;margin:26px 0 8px}
+.tabs{display:flex;gap:10px;overflow-x:auto;padding:6px 6px 10px;scrollbar-width:thin}
+.tab{flex:none;min-height:40px;padding:0 14px;border:0;cursor:pointer;background:var(--bg2);color:var(--gr);box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k);margin:4px}
+.tab[aria-selected=true]{background:var(--o);color:var(--k);font-weight:700}
+.tab[aria-selected=true]::before{content:"▶ "}
+.selwrap{position:relative;margin:4px;max-width:420px;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+.selwrap::after{content:"▼";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--k);pointer-events:none;font-size:13px}
+#stageSel{appearance:none;-webkit-appearance:none;width:100%;min-height:48px;border:0;border-radius:0;padding:0 44px 0 14px;font-size:16px;font-weight:700;cursor:pointer;background:var(--o);color:var(--k);box-shadow:inset -4px -4px 0 rgba(0,0,0,.3),inset 4px 4px 0 rgba(255,255,255,.4)}
+#stageSel option{background:var(--bg2);color:var(--w);font-weight:400}
+#stageSel:focus-visible{outline:4px dashed var(--y);outline-offset:6px}
+details.cols{margin-top:14px;font-size:13px;color:var(--gr)}
+details.cols summary{cursor:pointer;min-height:32px;display:inline-flex;align-items:center}
+.colrow{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:8px}
+.colrow label{display:flex;gap:8px;align-items:center}
+.colrow select{min-height:40px;border:0;padding:0 8px;font-size:16px;background:var(--w);color:var(--k);max-width:220px}
+.status{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:22px;background:var(--k);padding:12px 14px}
+.lv{font-weight:700;color:var(--y);white-space:nowrap}
+.exp{height:16px;background:var(--dk);display:flex;padding:2px;gap:2px}
+.exp i{flex:1;background:var(--bg2)}
+.exp i.on{background:var(--g)}.exp i.no{background:var(--r)}
+.cnt{font-size:12px;color:var(--gr);white-space:nowrap}
+.stage{position:relative;margin-top:72px}
+.slime{position:absolute;right:18px;top:-50px;width:70px;height:55px;z-index:2;image-rendering:pixelated}
+.slime svg{width:100%;height:100%;display:block;shape-rendering:crispEdges}
+@media (prefers-reduced-motion:no-preference){
+ .slime{animation:hop 1s steps(2) infinite}
+ .slime.happy{animation:jump .5s steps(3) 2}
+ .slime.sad{animation:shake .3s steps(2) 3}
+ .blink{animation:bl 1s steps(1) infinite}
+}
+@keyframes hop{50%{transform:translateY(-4px)}}
+@keyframes jump{50%{transform:translateY(-20px)}}
+@keyframes shake{50%{transform:translateX(-6px)}}
+@keyframes bl{50%{opacity:0}}
+.card{position:relative;background:var(--k);border:4px solid var(--w);min-height:290px;padding:22px clamp(18px,4vw,34px) 20px;cursor:pointer;display:flex;flex-direction:column;
+ box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k),8px 12px 0 0 rgba(0,0,0,.45)}
+.meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--gr);padding-right:84px}
+.meta b{color:var(--b)}
+.mk{font-weight:700}.mk.ok{color:var(--g)}.mk.no{color:var(--r)}
+.who{color:var(--pk);font-size:13px;margin-top:16px}
+.ko{font-size:clamp(22px,4.4vw,30px);font-weight:700;line-height:1.45;margin:6px 0 20px;word-break:keep-all}
+.ans{margin-top:auto;border-top:4px dotted var(--dk);padding-top:16px;min-height:92px}
+.hint{color:var(--gr);font-size:14px}
+.hint b{color:var(--y)}
+.en{font-size:clamp(18px,3.4vw,24px);line-height:1.5;margin:0;color:var(--y);overflow-wrap:anywhere}
+.extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.extra span{font-size:12px;background:var(--bg2);padding:3px 8px;color:var(--gr)}
+.extra b{color:var(--b);font-weight:400}
+.nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.win{background:var(--k);border:4px solid var(--w);padding:18px;margin-top:26px;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+.win label{display:block;font-weight:700;color:var(--b);margin-bottom:10px}
+textarea{width:100%;min-height:76px;resize:vertical;border:0;padding:12px;font-size:17px;background:var(--bg2);color:var(--w);box-shadow:inset 4px 4px 0 rgba(0,0,0,.5)}
+textarea::placeholder{color:var(--dk)}
+.prow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.res{margin-top:12px;font-size:15px;line-height:1.8}
+.res .t{font-weight:700;font-size:18px}.res .t.ok{color:var(--g)}.res .t.no{color:var(--r)}
+.w{padding:0 3px}
+.w.miss{background:var(--y);color:var(--k)}.w.extra{text-decoration:line-through;color:var(--r)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;align-items:center}
+.keys{font-size:12px;color:var(--gr);margin-top:20px;line-height:1.8}
+.note{font-size:12px;color:var(--pu);margin-top:6px}
+.err{background:var(--r);color:var(--w);padding:10px 14px;margin-top:16px;font-weight:700}
+.drop{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:rgba(0,0,0,.85);color:var(--y);font-size:24px;font-weight:700;border:8px dashed var(--y);text-align:center;padding:20px}
+body.drag .drop{display:grid}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:var(--k);font-weight:700;padding:8px 16px;z-index:8;display:none;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+.toast.show{display:block}
+@media(max-width:600px){.nav{grid-template-columns:1fr 1fr}.card{min-height:250px}.keys{display:none}.slime{width:56px;height:44px;top:-50px}.meta{padding-right:64px}}
+</style>
+</head>
+<body>
+<div class="drop">엑셀 파일을 여기에 놓으면<br>새 퀘스트가 시작돼요</div>
+<div class="toast" id="toast"></div>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>단어 퀘스트</h1>
+      <p class="sub" id="deckName">샘플 스테이지로 시작해요. 엑셀 파일을 불러오면 바뀝니다.</p>
+    </div>
+    <label class="btn" style="--c:var(--b)" for="file">▶ 엑셀 불러오기
+      <input id="file" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden>
+    </label>
+  </header>
+  <div id="err" class="err" hidden></div>
+
+  <div class="lbl">STAGE SELECT</div>
+  <div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div>
+  <details class="cols">
+    <summary>열 설정 (자동으로 찾았어요)</summary>
+    <div class="colrow">
+      <label>앞면(한글) <select id="kSel"></select></label>
+      <label>뒷면(영어) <select id="eSel"></select></label>
+    </div>
+  </details>
+
+  <div class="status" aria-live="polite">
+    <span class="lv" id="lv">LV 1</span>
+    <div class="exp" id="exp" aria-hidden="true"></div>
+    <span class="cnt" id="stat"></span>
+  </div>
+
+  <div class="stage">
+    <div class="slime" id="slime" aria-hidden="true"></div>
+    <div class="card" id="card" role="button" tabindex="0" aria-label="카드를 누르면 영어가 보입니다">
+      <div class="meta"><span id="count">0 / 0</span><span id="mark" class="mk"></span></div>
+      <div class="who">슬라임 :</div>
+      <div class="ko" id="ko">카드를 불러오는 중…</div>
+      <div class="ans" id="ans"></div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button class="btn" id="prev">◀ 이전</button>
+    <button class="btn" style="--c:var(--r)" id="markNo">✗ 다시</button>
+    <button class="btn" style="--c:var(--g)" id="markOk">✓ 알아요</button>
+    <button class="btn" id="next">다음 ▶</button>
+  </div>
+
+  <div class="win">
+    <label for="typed">▶ 문장 입력</label>
+    <textarea id="typed" placeholder="영어 문장 입력 후 Enter (줄바꿈은 Shift+Enter)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="prow">
+      <button class="btn" style="--c:var(--y)" id="check">확인</button>
+      <button class="btn" id="clear">지우기</button>
+    </div>
+    <div class="res" id="res" aria-live="polite"></div>
+  </div>
+
+  <div class="tools">
+    <button class="btn" id="shuffle" aria-pressed="false">섞기</button>
+    <button class="btn" id="wrongOnly" aria-pressed="false">다시 볼 카드만</button>
+    <button class="btn" id="restart">처음부터</button>
+  </div>
+  <div class="keys">단축키 — Space: 영어 보기/숨기기 · ←/→: 이전/다음 · 입력칸 Enter: 확인, 확인 후 Enter: 다음 카드</div>
+  <div class="note">첫 행은 제목 행으로 봅니다. '한국어/한글'과 'English/영어' 열을 먼저 찾고, 없으면 내용으로 짐작해요. 마지막에 연 파일과 시트별 O/X 기록은 이 브라우저에 저장돼요. 폰트: 갈무리11 (OFL)</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='wordquest.v1';
+const SAMPLE={name:'샘플',sample:true,sheets:[
+ {name:'현재시제',rows:[["No","한국어","English","핵심 표현"],
+  [1,"저는 보통 9시에 일어납니다.","I usually get up at 9.","get up"],
+  [2,"그는 재택근무를 합니다.","He works from home.","work from home"],
+  [3,"너 몸무게 얼마야?","How much do you weigh?","weigh"],
+  [4,"너 자주 그래?","Do you do that a lot?","do that a lot"],
+  [5,"전 절대 실수 안 해요.","I never make mistakes.","make a mistake"],
+  [6,"너 외출은 자주 안 하는구나, 그치?","You don't get out much, do you?","get out much"]]},
+ {name:'현재진행',rows:[["No","한국어","English","핵심 표현"],
+  [1,"그녀는 감자튀김을 먹고 있나요?","Is she eating fries?","현재진행"],
+  [2,"저 남자 왜 미소 짓고 있지?","Why is he smiling?","smile"],
+  [3,"그녀는 딸기 알레르기 있어.","She is allergic to strawberries.","be allergic to"],
+  [4,"그녀는 항상 이 시간이면 낮잠 자.","She always naps at this time of the day.","at this time of the day"]]}]};
+
+/* ---- pixel slime ---- */
+const PAL={K:'#000',G:'#00e436',g:'#008751',W:'#fff1e8',E:'#1d2b53',M:'#ff004d',B:'#29adff',P:'#ff77a8'};
+const BODY=["....KKKKKK....","..KKGGGGGGKK..",".KGWWGGGGGGGK.",".KGWGGGGGGGGK."];
+const FOOT=["KgGGGGGGGGGGgK",".KggggggggggK.","..KKKKKKKKKK.."];
+const FACES={
+ idle:["KGGGEGGGGEGGGK","KGGGEGGGGEGGGK","KGGGGGMMGGGGGK","KGGGGGGGGGGGGK"],
+ happy:["KGGEGEGGEGEGGK","KGGGGGGGGGGGGK","KGPGGMMMMGGPGK","KGGGGGMMGGGGGK"],
+ sad:["KGGGGGGGGGGGGK","KGGEEGGGGEEGGK","KGBGGGGGGGGGGK","KGBGGGMMGGGGGK"]};
+function sprite(f){
+  const rows=[...BODY,...FACES[f],...FOOT];let r='';
+  rows.forEach((row,y)=>[...row].forEach((c,x)=>{if(c!=='.')r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${PAL[c]}"/>`}));
+  return `<svg viewBox="0 0 14 11" xmlns="http://www.w3.org/2000/svg">${r}</svg>`;
+}
+let faceT;
+function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.innerHTML=sprite(f);clearTimeout(faceT);if(f!=='idle')faceT=setTimeout(()=>face('idle'),1600)}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
+
+let book=SAMPLE,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
+let allMarks={};
+
+const str=v=>v==null?'':String(v).trim();
+const HANGUL=/[가-힣]/g, LATIN=/[A-Za-z]/g;
+const cnt=(s,r)=>(s.match(r)||[]).length;
+const KO_H=/^(한국어|한글|국문|korean|뜻|의미|meaning|우리말)/i, EN_H=/^(english|영어|영문|eng|문장|단어|word)/i, SKIP_H=/^(no\.?|번호|#|외웠음|체크|check|확인|출처|페이지|page)$/i;
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+
+function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
+function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.book&&o.book.sheets&&o.book.sheets.length){book=o.book;sheetI=Math.min(o.sheetI||0,book.sheets.length-1);allMarks=o.marks||{}}}catch(e){}}
+function persist(){if(book.sample)return;try{localStorage.setItem(KEY,JSON.stringify({book,sheetI,marks:allMarks}))}catch(e){}}
+const mkKey=()=>book.sheets[sheetI].name+'|'+kCol+'|'+eCol;
+function saveMarks(){const o={};cards.forEach((c,i)=>{if(marks[i])o[c.k]=marks[i]});allMarks[mkKey()]=o;persist()}
+function loadMarks(){const o=allMarks[mkKey()]||{};marks={};cards.forEach((c,i)=>{if(o[c.k])marks[i]=o[c.k]})}
+
+async function readFile(f){
+  showErr('');
+  if(!window.XLSX){showErr('엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');return}
+  try{
+    let wb;
+    if(/\.csv$/i.test(f.name)) wb=XLSX.read(await f.text(),{type:'string'});
+    else wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
+    const sheets=wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false,blankrows:false}).map(r=>r.map(str))}))
+      .filter(s=>s.rows.some(r=>r.some(c=>c)));
+    if(!sheets.length){showErr('이 파일에서 내용이 있는 시트를 찾지 못했어요.');return}
+    book={name:f.name.replace(/\.[^.]+$/,''),sheets};sheetI=0;allMarks={};persist();renderTabs();openSheet(0);toast('NEW QUEST!');
+  }catch(e){showErr('파일을 읽지 못했어요: '+e.message)}
+}
+
+function renderTabs(){
+  $('#deckName').textContent=book.sample?'샘플 스테이지로 시작해요. 엑셀 파일을 불러오면 바뀝니다.':book.name+' · 스테이지 '+book.sheets.length+'개';
+  const t=$('#stageSel');t.innerHTML='';
+  book.sheets.forEach((sh,i)=>{const o=document.createElement('option');o.value=i;o.textContent='▶ '+sh.name;t.appendChild(o)});
+  t.value=sheetI;
+}
+
+function openSheet(i){
+  sheetI=i;persist();
+  $('#stageSel').value=i;
+  const rows=book.sheets[i].rows.filter(r=>r.some(c=>str(c)));
+  const w=Math.max(0,...rows.map(r=>r.length));
+  const h=(rows[0]||[]).map(str);
+  let k=h.findIndex(x=>KO_H.test(x)),e=h.findIndex(x=>EN_H.test(x));
+  if(k>=0&&e>=0&&k!==e){header=h;data=rows.slice(1)}
+  else{
+    const hasHead=rows.length>1&&h.every(x=>!x||x.length<20);
+    data=hasHead?rows.slice(1):rows;
+    header=Array.from({length:w},(_,j)=>(hasHead&&h[j])||String.fromCharCode(65+j)+'열');
+    const sc=Array.from({length:w},(_,j)=>{let ko=0,en=0;data.forEach(r=>{const s=str(r[j]);ko+=cnt(s,HANGUL);en+=cnt(s,LATIN)});return{ko,en}});
+    k=sc.reduce((b,s,j)=>s.ko>sc[b].ko?j:b,0);
+    e=sc.reduce((b,s,j)=>(j!==k&&(b===k||s.en-s.ko>sc[b].en-sc[b].ko))?j:b,k===0?1:0);
+  }
+  kCol=k;eCol=e;fillSelects();build();
+}
+
+function fillSelects(){
+  for(const [id,v] of [['#kSel',kCol],['#eSel',eCol]]){
+    const s=$(id);s.innerHTML='';
+    header.forEach((h,j)=>{const o=document.createElement('option');o.value=j;o.textContent=h||(String.fromCharCode(65+j)+'열');s.appendChild(o)});
+    s.value=v;
+  }
+}
+
+function build(){
+  cards=data.map(r=>({k:str(r[kCol]),e:str(r[eCol]),x:header.map((l,j)=>({l,v:str(r[j]),j})).filter(o=>o.j!==kCol&&o.j!==eCol&&o.v&&!SKIP_H.test(o.l)&&!/^\d+$/.test(o.v))}))
+    .filter(c=>c.k&&c.e);
+  loadMarks();onlyWrong=false;$('#wrongOnly').setAttribute('aria-pressed','false');
+  makeOrder();
+}
+
+function makeOrder(){
+  let idx=cards.map((_,i)=>i);
+  if(onlyWrong)idx=idx.filter(i=>marks[i]==='no');
+  if(shuffled)for(let i=idx.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}
+  order=idx;pos=0;show();
+}
+
+function show(){
+  revealed=false;checked=null;$('#typed').value='';$('#res').innerHTML='';
+  const c=cards[order[pos]];
+  if(!c){
+    $('#ko').textContent=onlyWrong?'다시 볼 카드가 없어요. 스테이지 클리어!':'이 시트에서 한글·영어 짝을 찾지 못했어요. 위의 열 설정을 바꿔 보세요.';
+    $('#count').textContent='0 / 0';$('#mark').textContent='';$('#ans').innerHTML='';stats();if(onlyWrong)face('happy');return;
+  }
+  $('#ko').textContent=c.k;$('#count').innerHTML='';
+  const b=document.createElement('b');b.textContent='No.'+(pos+1);$('#count').append(b,' / '+order.length);
+  drawAns();stats();
+}
+
+function drawAns(animate){
+  clearInterval(typer);
+  const c=cards[order[pos]],a=$('#ans');a.innerHTML='';
+  const m=marks[order[pos]];const mk=$('#mark');mk.className='mk '+(m||'');mk.textContent=m==='ok'?'✓ CLEAR':m==='no'?'✗ RETRY':'';
+  if(!c)return;
+  if(!revealed){const h=document.createElement('div');h.className='hint';h.innerHTML='눌러서 영어 보기 <b class="blink">▼</b>';a.appendChild(h);return}
+  const p=document.createElement('p');p.className='en';a.appendChild(p);
+  const done=()=>{p.textContent=c.e;if(c.x.length){const x=document.createElement('div');x.className='extra';c.x.forEach(o=>{const sp=document.createElement('span');sp.append(o.l+' ');const bb=document.createElement('b');bb.textContent=o.v;sp.appendChild(bb);x.appendChild(sp)});a.appendChild(x)}};
+  if(animate&&!RM.matches){let i=0;typer=setInterval(()=>{i+=2;p.textContent=c.e.slice(0,i);if(i>=c.e.length){clearInterval(typer);done()}},16)}
+  else done();
+}
+
+function toggle(){if(!cards[order[pos]])return;revealed=!revealed;drawAns(revealed)}
+function go(d){if(!order.length)return;pos=(pos+d+order.length)%order.length;show()}
+function mark(v){const i=order[pos];if(i==null)return;marks[i]=v;saveMarks();drawAns();stats()}
+
+function stats(){
+  const n=cards.length,vals=Object.values(marks),ok=vals.filter(v=>v==='ok').length,no=vals.filter(v=>v==='no').length;
+  const lv=Math.floor(ok/10)+1;$('#lv').textContent='LV '+lv;
+  const seg=20,ex=$('#exp');ex.innerHTML='';
+  const on=ok?Math.max(1,Math.round(ok/n*seg)):0,bad=no?Math.max(1,Math.round(no/n*seg)):0;
+  for(let i=0;i<seg;i++){const s=document.createElement('i');if(i<on)s.className='on';else if(i<on+bad)s.className='no';ex.appendChild(s)}
+  $('#stat').textContent=`CLEAR ${ok} · RETRY ${no} · 남은 ${n-ok-no}`;
+  $('#wrongOnly').textContent=`다시 볼 카드만 (${no})`;
+}
+
+/* ---- typing check ---- */
+const CONTR=[[/\b(can)'t\b/g,'can not'],[/\bcannot\b/g,'can not'],[/\bwon't\b/g,'will not'],[/n't\b/g,' not'],[/\bi'm\b/g,'i am'],[/'re\b/g,' are'],[/'ve\b/g,' have'],[/'ll\b/g,' will'],
+ [/\b(that|it|what|he|she|there|who|where|how|here)'s\b/g,'$1 is'],[/\bgonna\b/g,'going to'],[/\bwanna\b/g,'want to'],[/\bgotta\b/g,'got to']];
+function norm(s){s=String(s).toLowerCase().replace(/[‘’`´]/g,"'");for(const[r,t]of CONTR)s=s.replace(r,t);return s.replace(/[^a-z0-9가-힣'\s-]/g,' ').replace(/[-']/g,' ').replace(/\s+/g,' ').trim()}
+function variants(e){
+  const out=new Set();
+  [e,...e.split(/\s*\/\s*/)].forEach(p=>{p=p.replace(/~+/g,' ');[p.replace(/[()]/g,''),p.replace(/\([^)]*\)/g,' ')].forEach(v=>{const n=norm(v);if(n)out.add(n)})});
+  return [...out];
+}
+function lcs(a,b){
+  const m=a.length,n=b.length,d=Array.from({length:m+1},()=>new Array(n+1).fill(0));
+  for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)d[i][j]=a[i]===b[j]?d[i+1][j+1]+1:Math.max(d[i+1][j],d[i][j+1]);
+  const ua=new Array(m).fill(false),ub=new Array(n).fill(false);let i=0,j=0;
+  while(i<m&&j<n){if(a[i]===b[j]){ua[i]=ub[j]=true;i++;j++}else if(d[i+1][j]>=d[i][j+1])i++;else j++}
+  return{len:d[0][0],ua,ub};
+}
+function check(){
+  const c=cards[order[pos]];if(!c)return;
+  const u=norm($('#typed').value);if(!u){$('#typed').focus();return}
+  const vs=variants(c.e),ut=u.split(' ');
+  const exact=vs.includes(u);
+  let best=null;
+  vs.forEach(v=>{const vt=v.split(' '),r=lcs(ut,vt),sc=r.len/Math.max(ut.length,vt.length);if(!best||sc>best.sc)best={vt,r,sc}});
+  checked=exact?'ok':'no';
+  const res=$('#res');res.innerHTML='';
+  const t=document.createElement('div');t.className='t '+checked;
+  t.textContent=exact?'CRITICAL HIT! 정답이에요!':`MISS… 일치율 ${Math.round(best.sc*100)}%`;res.appendChild(t);
+  if(!exact){
+    const l1=document.createElement('div');l1.append('정답: ');best.vt.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ub[j]?'':' miss');s.textContent=w;l1.append(s,' ')});
+    const l2=document.createElement('div');l2.append('내 답: ');ut.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ua[j]?'':' extra');s.textContent=w;l2.append(s,' ')});
+    res.append(l1,l2);
+    const n=document.createElement('div');n.className='hint';n.textContent='노란색은 빠진 단어, 줄 그은 건 더 들어간 단어예요. (대소문자·문장부호·줄임말은 무시)';res.appendChild(n);
+  }
+  const lvBefore=Object.values(marks).filter(v=>v==='ok').length;
+  marks[order[pos]]=checked;saveMarks();revealed=true;drawAns();stats();
+  face(exact?'happy':'sad');
+  const ok=Object.values(marks).filter(v=>v==='ok').length;
+  if(exact&&Math.floor(ok/10)>Math.floor(lvBefore/10))toast('LEVEL UP! LV '+(Math.floor(ok/10)+1));
+}
+
+/* ---- events ---- */
+$('#card').addEventListener('click',()=>{if(window.getSelection().toString())return;toggle()});
+$('#stageSel').onchange=e=>openSheet(+e.target.value);
+$('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
+$('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
+$('#check').onclick=check;$('#clear').onclick=()=>{$('#typed').value='';$('#res').innerHTML='';$('#typed').focus()};
+$('#shuffle').onclick=e=>{shuffled=!shuffled;e.currentTarget.setAttribute('aria-pressed',shuffled);makeOrder()};
+$('#wrongOnly').onclick=e=>{onlyWrong=!onlyWrong;e.currentTarget.setAttribute('aria-pressed',onlyWrong);makeOrder()};
+$('#restart').onclick=()=>{marks={};saveMarks();makeOrder()};
+$('#kSel').onchange=e=>{kCol=+e.target.value;build()};$('#eSel').onchange=e=>{eCol=+e.target.value;build()};
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value=''};
+$('#typed').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(checked&&$('#typed').value.trim()){go(1);$('#typed').focus()}else check()}
+});
+$('#typed').addEventListener('input',()=>{checked=null});
+document.addEventListener('keydown',e=>{
+  const tg=e.target.tagName;if(tg==='TEXTAREA'||tg==='SELECT'||tg==='INPUT')return;
+  if(e.target.classList&&(e.target.classList.contains('btn')||e.target.classList.contains('tab'))&&(e.key===' '||e.key==='Enter'))return;
+  if(e.key==='ArrowRight'){go(1)}else if(e.key==='ArrowLeft'){go(-1)}
+  else if(e.key===' '||(e.key==='Enter'&&e.target.id==='card')){e.preventDefault();toggle()}
+});
+let dc=0;
+addEventListener('dragenter',e=>{e.preventDefault();dc++;document.body.classList.add('drag')});
+addEventListener('dragleave',()=>{if(--dc<=0){dc=0;document.body.classList.remove('drag')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dc=0;document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)readFile(f)});
+
+face('idle');restore();renderTabs();openSheet(sheetI);
+}
+</script>
+</body>
+</html>
