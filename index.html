@@ -42,11 +42,14 @@ h1{margin:0;font-weight:700;font-size:clamp(30px,6vw,44px);line-height:1.05;colo
 .tab{flex:none;min-height:40px;padding:0 14px;border:0;cursor:pointer;background:var(--bg2);color:var(--gr);box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k);margin:4px}
 .tab[aria-selected=true]{background:var(--o);color:var(--k);font-weight:700}
 .tab[aria-selected=true]::before{content:"▶ "}
+.selrow{display:flex;flex-wrap:wrap;gap:12px 16px}
+.selrow .selwrap{flex:1 1 240px}.selrow .pagew{flex:0 1 220px}
+.pagew select{background:var(--b)!important}
 .selwrap{position:relative;margin:4px;max-width:420px;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
 .selwrap::after{content:"▼";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--k);pointer-events:none;font-size:13px}
-#stageSel{appearance:none;-webkit-appearance:none;width:100%;min-height:48px;border:0;border-radius:0;padding:0 44px 0 14px;font-size:16px;font-weight:700;cursor:pointer;background:var(--o);color:var(--k);box-shadow:inset -4px -4px 0 rgba(0,0,0,.3),inset 4px 4px 0 rgba(255,255,255,.4)}
-#stageSel option{background:var(--bg2);color:var(--w);font-weight:400}
-#stageSel:focus-visible{outline:4px dashed var(--y);outline-offset:6px}
+#stageSel,#pageSel{appearance:none;-webkit-appearance:none;width:100%;min-height:48px;border:0;border-radius:0;padding:0 44px 0 14px;font-size:16px;font-weight:700;cursor:pointer;background:var(--o);color:var(--k);box-shadow:inset -4px -4px 0 rgba(0,0,0,.3),inset 4px 4px 0 rgba(255,255,255,.4)}
+#stageSel option,#pageSel option{background:var(--bg2);color:var(--w);font-weight:400}
+#stageSel:focus-visible,#pageSel:focus-visible{outline:4px dashed var(--y);outline-offset:6px}
 details.cols{margin-top:14px;font-size:13px;color:var(--gr)}
 details.cols summary{cursor:pointer;min-height:32px;display:inline-flex;align-items:center}
 .colrow{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:8px}
@@ -103,7 +106,7 @@ textarea::placeholder{color:var(--dk)}
 body.drag .drop{display:grid}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:var(--k);font-weight:700;padding:8px 16px;z-index:8;display:none;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
 .toast.show{display:block}
-@media(max-width:600px){.nav{grid-template-columns:1fr 1fr}#prev{order:1}#next{order:2}#markNo{order:3}#markOk{order:4}.card{min-height:250px}.keys{display:none}.slime{width:56px;height:44px;top:-50px}.meta{padding-right:64px}}
+@media(max-width:600px){.selrow .pagew{flex:1 1 100%}.nav{grid-template-columns:1fr 1fr}#prev{order:1}#next{order:2}#markNo{order:3}#markOk{order:4}.card{min-height:250px}.keys{display:none}.slime{width:56px;height:44px;top:-50px}.meta{padding-right:64px}}
 </style>
 </head>
 <body>
@@ -123,7 +126,7 @@ body.drag .drop{display:grid}
 
   <div id="stageArea" hidden>
   <div class="lbl">STAGE SELECT</div>
-  <div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div>
+  <div class="selrow"><div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div><div class="selwrap pagew" id="pageWrap" hidden><select id="pageSel" aria-label="페이지 선택"></select></div></div>
   <details class="cols">
     <summary>열 설정 (자동으로 찾았어요)</summary>
     <div class="colrow">
@@ -198,12 +201,12 @@ function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.in
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
 
 let book=null,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
-let allMarks={};
+let allMarks={},pCol=-1,pageF='';
 
 const str=v=>v==null?'':String(v).trim();
 const HANGUL=/[가-힣]/g, LATIN=/[A-Za-z]/g;
 const cnt=(s,r)=>(s.match(r)||[]).length;
-const KO_H=/^(한국어|한글|국문|korean|뜻|의미|meaning|우리말)/i, EN_H=/^(english|영어|영문|eng|문장|단어|word)/i, SKIP_H=/^(no\.?|번호|#|외웠음|체크|check|확인|출처|페이지|page)$/i;
+const KO_H=/^(한국어|한글|국문|korean|뜻|의미|meaning|우리말)/i, EN_H=/^(english|영어|영문|eng|문장|단어|word)/i, SKIP_H=/^(no\.?|번호|#|외웠음|체크|check|확인|출처|페이지|page)$/i, PAGE_H=/^(페이지|page|p\.?|pg|쪽|강|강의)$/i;
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 
 function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
@@ -252,6 +255,7 @@ function openSheet(i){
     k=sc.reduce((b,s,j)=>s.ko>sc[b].ko?j:b,0);
     e=sc.reduce((b,s,j)=>(j!==k&&(b===k||s.en-s.ko>sc[b].en-sc[b].ko))?j:b,k===0?1:0);
   }
+  pCol=header.findIndex(x=>PAGE_H.test(str(x)));
   kCol=k;eCol=e;fillSelects();build();
 }
 
@@ -264,14 +268,24 @@ function fillSelects(){
 }
 
 function build(){
-  cards=data.map(r=>({k:str(r[kCol]),e:str(r[eCol]),x:header.map((l,j)=>({l,v:str(r[j]),j})).filter(o=>o.j!==kCol&&o.j!==eCol&&o.v&&!SKIP_H.test(o.l)&&!/^\d+$/.test(o.v))}))
+  cards=data.map(r=>({k:str(r[kCol]),e:str(r[eCol]),p:pCol>=0?str(r[pCol]):'',x:header.map((l,j)=>({l,v:str(r[j]),j})).filter(o=>o.j!==kCol&&o.j!==eCol&&o.v&&!SKIP_H.test(o.l)&&!/^\d+$/.test(o.v))}))
     .filter(c=>c.k&&c.e);
-  loadMarks();onlyWrong=false;$('#wrongOnly').setAttribute('aria-pressed','false');
+  loadMarks();fillPages();onlyWrong=false;$('#wrongOnly').setAttribute('aria-pressed','false');
   makeOrder();
 }
 
+function fillPages(){
+  pageF='';const sel=$('#pageSel');sel.innerHTML='';
+  const cnt={};cards.forEach(c=>{if(c.p)cnt[c.p]=(cnt[c.p]||0)+1});
+  const vals=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
+  $('#pageWrap').hidden=vals.length<2;
+  const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
+  add('','▶ 전체 페이지 ('+cards.length+')');
+  vals.forEach(v=>add(v,'▶ '+(/^\d+$/.test(v)?'p.'+v:v)+' ('+cnt[v]+')'));
+}
+const pool=()=>cards.map((_,i)=>i).filter(i=>!pageF||cards[i].p===pageF);
 function makeOrder(){
-  let idx=cards.map((_,i)=>i);
+  let idx=pool();
   if(onlyWrong)idx=idx.filter(i=>marks[i]==='no');
   if(shuffled)for(let i=idx.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}
   order=idx;pos=0;show();
@@ -315,8 +329,8 @@ function go(d){if(!order.length)return;pos=(pos+d+order.length)%order.length;sho
 function mark(v){const i=order[pos];if(i==null)return;marks[i]=v;saveMarks();drawAns();stats()}
 
 function stats(){
-  const n=cards.length,vals=Object.values(marks),ok=vals.filter(v=>v==='ok').length,no=vals.filter(v=>v==='no').length;
-  const lv=Math.floor(ok/10)+1;$('#lv').textContent='LV '+lv;
+  const all=Object.values(marks).filter(v=>v==='ok').length,lv=Math.floor(all/10)+1;
+  const pl=pool(),n=pl.length,ok=pl.filter(i=>marks[i]==='ok').length,no=pl.filter(i=>marks[i]==='no').length;$('#lv').textContent='LV '+lv;
   const seg=20,ex=$('#exp');ex.innerHTML='';
   const on=ok?Math.max(1,Math.round(ok/n*seg)):0,bad=no?Math.max(1,Math.round(no/n*seg)):0;
   for(let i=0;i<seg;i++){const s=document.createElement('i');if(i<on)s.className='on';else if(i<on+bad)s.className='no';ex.appendChild(s)}
@@ -367,12 +381,13 @@ function check(){
 /* ---- events ---- */
 $('#card').addEventListener('click',()=>{if(!book){$('#file').click();return}if(window.getSelection().toString())return;toggle()});
 $('#stageSel').onchange=e=>openSheet(+e.target.value);
+$('#pageSel').onchange=e=>{pageF=e.target.value;makeOrder()};
 $('#prev').onclick=()=>go(-1);$('#next').onclick=step;
 $('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
 $('#check').onclick=check;$('#clear').onclick=()=>{$('#typed').value='';$('#res').innerHTML='';$('#typed').focus()};
 $('#shuffle').onclick=e=>{shuffled=!shuffled;e.currentTarget.setAttribute('aria-pressed',shuffled);makeOrder()};
 $('#wrongOnly').onclick=e=>{onlyWrong=!onlyWrong;e.currentTarget.setAttribute('aria-pressed',onlyWrong);makeOrder()};
-$('#restart').onclick=()=>{marks={};saveMarks();makeOrder()};
+$('#restart').onclick=()=>{pool().forEach(i=>delete marks[i]);saveMarks();makeOrder()};
 $('#kSel').onchange=e=>{kCol=+e.target.value;build()};$('#eSel').onchange=e=>{eCol=+e.target.value;build()};
 $('#file').onchange=e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value=''};
 $('#typed').addEventListener('keydown',e=>{
