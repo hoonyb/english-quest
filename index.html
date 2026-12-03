@@ -20,6 +20,7 @@
 @font-face{font-family:Galmuri11;src:url(fonts/Galmuri11-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
 :root{color-scheme:dark;--bg:#1d2b53;--bg2:#141e3d;--k:#000;--w:#fff1e8;--y:#ffec27;--o:#ffa300;--r:#ff004d;--g:#00e436;--dg:#008751;--b:#29adff;--gr:#c2c3c7;--dk:#5f574f;--pk:#ff77a8;--pu:#83769c}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{-webkit-font-smoothing:none;-moz-osx-font-smoothing:grayscale}
 body{margin:0;min-height:100vh;color:var(--w);font:16px/1.6 Galmuri11,"DotGothic16",monospace;overflow-x:clip;
  background-color:var(--bg);
@@ -104,6 +105,19 @@ textarea::placeholder{color:var(--dk)}
 .err{background:var(--r);color:var(--w);padding:10px 14px;margin-top:16px;font-weight:700}
 .drop{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:rgba(0,0,0,.85);color:var(--y);font-size:24px;font-weight:700;border:8px dashed var(--y);text-align:center;padding:20px}
 body.drag .drop{display:grid}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.modes .btn{flex:1 1 140px;max-width:220px}
+.shead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-top:24px}
+.list{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:18px}
+.item{background:var(--k);border:4px solid var(--w);padding:14px 18px;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
+.item .im{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--gr)}
+.item .im b{color:var(--b);font-weight:400}
+.item .ko{font-size:18px;margin:6px 0 8px;line-height:1.5}
+.item .en{font-size:17px;color:var(--y);margin:0;line-height:1.5;overflow-wrap:anywhere}
+.masked .item:not(.open){cursor:pointer}
+.masked .item:not(.open) .en{color:transparent;background:repeating-linear-gradient(90deg,var(--dk) 0 8px,var(--bg2) 8px 12px);user-select:none}
+.masked .item:not(.open) .extra{visibility:hidden}
+.item .extra{margin-top:10px}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:var(--k);font-weight:700;padding:8px 16px;z-index:8;display:none;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
 .toast.show{display:block}
 @media(max-width:600px){.selrow .pagew{flex:1 1 100%}.nav{grid-template-columns:1fr 1fr}#prev{order:1}#next{order:2}#markNo{order:3}#markOk{order:4}.card{min-height:250px}.keys{display:none}.slime{width:56px;height:44px;top:-50px}.meta{padding-right:64px}}
@@ -136,12 +150,18 @@ body.drag .drop{display:grid}
   </details>
   </div>
 
+  <div class="modes" id="modes" hidden>
+    <button class="btn" id="mTest" aria-pressed="true">테스트 모드</button>
+    <button class="btn" id="mStudy" aria-pressed="false">학습 모드</button>
+  </div>
+
   <div class="status" aria-live="polite">
     <span class="lv" id="lv">LV 1</span>
     <div class="exp" id="exp" aria-hidden="true"></div>
     <span class="cnt" id="stat"></span>
   </div>
 
+  <div id="testView">
   <div class="stage">
     <div class="slime" id="slime" aria-hidden="true"></div>
     <div class="card" id="card" role="button" tabindex="0" aria-label="카드를 누르면 영어가 보입니다">
@@ -175,6 +195,16 @@ body.drag .drop{display:grid}
     <button class="btn" id="restart">처음부터</button>
   </div>
   <div class="keys">단축키 — Space: 영어 보기/숨기기 · →: 영어 보기 → 다음 카드 · ←: 이전 · 입력칸 Enter: 확인, 확인 후 Enter: 다음 카드</div>
+  </div>
+
+  <div id="studyView" hidden>
+    <div class="shead">
+      <span id="sCount" class="cnt"></span>
+      <button class="btn" id="maskBtn" aria-pressed="false">영어 가리기</button>
+    </div>
+    <ol class="list" id="list"></ol>
+  </div>
+
   <div class="note">첫 행은 제목 행으로 봅니다. '한국어/한글'과 'English/영어' 열을 먼저 찾고, 없으면 내용으로 짐작해요. 마지막에 연 파일과 시트별 O/X 기록은 이 브라우저에 저장돼요. 폰트: 갈무리11 (OFL)</div>
 </div>
 
@@ -201,7 +231,8 @@ function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.in
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
 
 let book=null,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
-let allMarks={},pCol=-1,pageF='';
+let allMarks={},pCol=-1,pageF='',mode='test',masked=false;
+try{mode=localStorage.getItem('wordquest.mode')==='study'?'study':'test'}catch(e){}
 
 const str=v=>v==null?'':String(v).trim();
 const HANGUL=/[가-힣]/g, LATIN=/[A-Za-z]/g;
@@ -226,12 +257,12 @@ async function readFile(f){
     const sheets=wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false,blankrows:false}).map(r=>r.map(str))}))
       .filter(s=>s.rows.some(r=>r.some(c=>c)));
     if(!sheets.length){showErr('이 파일에서 내용이 있는 시트를 찾지 못했어요.');return}
-    book={name:f.name.replace(/\.[^.]+$/,''),sheets};sheetI=0;allMarks={};persist();renderTabs();openSheet(0);toast('NEW QUEST!');
+    book={name:f.name.replace(/\.[^.]+$/,''),sheets};sheetI=0;allMarks={};persist();renderTabs();openSheet(0);setMode(mode);toast('NEW QUEST!');
   }catch(e){showErr('파일을 읽지 못했어요: '+e.message)}
 }
 
 function renderTabs(){
-  $('#stageArea').hidden=!book;
+  $('#stageArea').hidden=!book;$('#modes').hidden=!book;
   if(!book){$('#deckName').textContent='아직 불러온 파일이 없어요.';return}
   $('#deckName').textContent=book.name+' · 스테이지 '+book.sheets.length+'개';
   const t=$('#stageSel');t.innerHTML='';
@@ -288,7 +319,7 @@ function makeOrder(){
   let idx=pool();
   if(onlyWrong)idx=idx.filter(i=>marks[i]==='no');
   if(shuffled)for(let i=idx.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}
-  order=idx;pos=0;show();
+  order=idx;pos=0;show();renderList();
 }
 
 function showEmpty(){
@@ -324,6 +355,30 @@ function drawAns(animate){
 }
 
 function toggle(){if(!cards[order[pos]])return;revealed=!revealed;drawAns(revealed)}
+function setMode(m){
+  mode=book?m:'test';try{localStorage.setItem('wordquest.mode',mode)}catch(e){}
+  $('#mTest').setAttribute('aria-pressed',mode==='test');$('#mStudy').setAttribute('aria-pressed',mode==='study');
+  $('#testView').hidden=mode!=='test';$('#studyView').hidden=mode!=='study';renderList();
+}
+function renderList(){
+  if(mode!=='study')return;
+  const ul=$('#list');ul.innerHTML='';ul.classList.toggle('masked',masked);
+  const pl=pool();
+  $('#sCount').textContent=`문장 ${pl.length}개`+(pageF?` · ${/^\d+$/.test(pageF)?'p.'+pageF:pageF}`:' · 전체');
+  pl.forEach((i,n)=>{
+    const c=cards[i],li=document.createElement('li');li.className='item';
+    const im=document.createElement('div');im.className='im';const l=document.createElement('span');const b=document.createElement('b');b.textContent='No.'+(n+1);l.appendChild(b);
+    if(c.p)l.append(' · '+(/^\d+$/.test(c.p)?'p.'+c.p:c.p));
+    const r=document.createElement('span');r.className='mk '+(marks[i]||'');r.textContent=marks[i]==='ok'?'✓ CLEAR':marks[i]==='no'?'✗ RETRY':'';im.append(l,r);
+    const ko=document.createElement('div');ko.className='ko';ko.textContent=c.k;
+    const en=document.createElement('p');en.className='en';en.textContent=c.e;
+    li.append(im,ko,en);
+    if(c.x.length){const x=document.createElement('div');x.className='extra';c.x.forEach(o=>{const sp=document.createElement('span');sp.append(o.l+' ');const bb=document.createElement('b');bb.textContent=o.v;sp.appendChild(bb);x.appendChild(sp)});li.appendChild(x)}
+    li.addEventListener('click',()=>{if(masked)li.classList.toggle('open')});
+    ul.appendChild(li);
+  });
+  if(!pl.length){const li=document.createElement('li');li.className='item';li.textContent='이 시트에서 한글·영어 짝을 찾지 못했어요.';ul.appendChild(li)}
+}
 function step(){if(!order.length)return;if(!revealed){revealed=true;drawAns(true)}else go(1)}
 function go(d){if(!order.length)return;pos=(pos+d+order.length)%order.length;show()}
 function mark(v){const i=order[pos];if(i==null)return;marks[i]=v;saveMarks();drawAns();stats()}
@@ -381,6 +436,8 @@ function check(){
 /* ---- events ---- */
 $('#card').addEventListener('click',()=>{if(!book){$('#file').click();return}if(window.getSelection().toString())return;toggle()});
 $('#stageSel').onchange=e=>openSheet(+e.target.value);
+$('#mTest').onclick=()=>setMode('test');$('#mStudy').onclick=()=>setMode('study');
+$('#maskBtn').onclick=e=>{masked=!masked;e.currentTarget.setAttribute('aria-pressed',masked);renderList()};
 $('#pageSel').onchange=e=>{pageF=e.target.value;makeOrder()};
 $('#prev').onclick=()=>go(-1);$('#next').onclick=step;
 $('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
@@ -395,6 +452,7 @@ $('#typed').addEventListener('keydown',e=>{
 });
 $('#typed').addEventListener('input',()=>{checked=null});
 document.addEventListener('keydown',e=>{
+  if(mode==='study')return;
   const tg=e.target.tagName;if(tg==='TEXTAREA'||tg==='SELECT'||tg==='INPUT')return;
   if(e.target.classList&&(e.target.classList.contains('btn')||e.target.classList.contains('tab'))&&(e.key===' '||e.key==='Enter'))return;
   if(e.key==='ArrowRight'){step()}else if(e.key==='ArrowLeft'){go(-1)}
@@ -406,7 +464,7 @@ addEventListener('dragleave',()=>{if(--dc<=0){dc=0;document.body.classList.remov
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();dc=0;document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)readFile(f)});
 
-face('idle');restore();renderTabs();if(book)openSheet(sheetI);else showEmpty();
+face('idle');restore();renderTabs();if(book)openSheet(sheetI);else showEmpty();setMode(mode);
 }
 </script>
 </body>
