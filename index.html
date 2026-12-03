@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>단어 퀘스트</title>
+<title>English Quest</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d2b53">
+<meta name="apple-mobile-web-app-title" content="English Quest">
 <link rel="preload" href="fonts/Galmuri11.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 /* VOICE: a cheerful retro RPG — studying as a quest, short bursts, a little silly.
@@ -107,8 +112,8 @@ body.drag .drop{display:grid}
 <div class="wrap">
   <header>
     <div>
-      <h1>단어 퀘스트</h1>
-      <p class="sub" id="deckName">샘플 스테이지로 시작해요. 엑셀 파일을 불러오면 바뀝니다.</p>
+      <h1>English Quest</h1>
+      <p class="sub" id="deckName">아직 불러온 파일이 없어요.</p>
     </div>
     <label class="btn" style="--c:var(--b)" for="file">▶ 엑셀 불러오기
       <input id="file" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden>
@@ -116,6 +121,7 @@ body.drag .drop{display:grid}
   </header>
   <div id="err" class="err" hidden></div>
 
+  <div id="stageArea" hidden>
   <div class="lbl">STAGE SELECT</div>
   <div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div>
   <details class="cols">
@@ -125,6 +131,7 @@ body.drag .drop{display:grid}
       <label>뒷면(영어) <select id="eSel"></select></label>
     </div>
   </details>
+  </div>
 
   <div class="status" aria-live="polite">
     <span class="lv" id="lv">LV 1</span>
@@ -137,7 +144,7 @@ body.drag .drop{display:grid}
     <div class="card" id="card" role="button" tabindex="0" aria-label="카드를 누르면 영어가 보입니다">
       <div class="meta"><span id="count">0 / 0</span><span id="mark" class="mk"></span></div>
       <div class="who">슬라임 :</div>
-      <div class="ko" id="ko">카드를 불러오는 중…</div>
+      <div class="ko" id="ko">불러온 파일이 없어요.</div>
       <div class="ans" id="ans"></div>
     </div>
   </div>
@@ -173,27 +180,13 @@ body.drag .drop{display:grid}
 {
 const $=s=>document.querySelector(s);
 const KEY='wordquest.v1';
-const SAMPLE={name:'샘플',sample:true,sheets:[
- {name:'현재시제',rows:[["No","한국어","English","핵심 표현"],
-  [1,"저는 보통 9시에 일어납니다.","I usually get up at 9.","get up"],
-  [2,"그는 재택근무를 합니다.","He works from home.","work from home"],
-  [3,"너 몸무게 얼마야?","How much do you weigh?","weigh"],
-  [4,"너 자주 그래?","Do you do that a lot?","do that a lot"],
-  [5,"전 절대 실수 안 해요.","I never make mistakes.","make a mistake"],
-  [6,"너 외출은 자주 안 하는구나, 그치?","You don't get out much, do you?","get out much"]]},
- {name:'현재진행',rows:[["No","한국어","English","핵심 표현"],
-  [1,"그녀는 감자튀김을 먹고 있나요?","Is she eating fries?","현재진행"],
-  [2,"저 남자 왜 미소 짓고 있지?","Why is he smiling?","smile"],
-  [3,"그녀는 딸기 알레르기 있어.","She is allergic to strawberries.","be allergic to"],
-  [4,"그녀는 항상 이 시간이면 낮잠 자.","She always naps at this time of the day.","at this time of the day"]]}]};
-
 /* ---- pixel slime ---- */
 const PAL={K:'#000',G:'#00e436',g:'#008751',W:'#fff1e8',E:'#1d2b53',M:'#ff004d',B:'#29adff',P:'#ff77a8'};
 const BODY=["....KKKKKK....","..KKGGGGGGKK..",".KGWWGGGGGGGK.",".KGWGGGGGGGGK."];
 const FOOT=["KgGGGGGGGGGGgK",".KggggggggggK.","..KKKKKKKKKK.."];
 const FACES={
  idle:["KGGGEGGGGEGGGK","KGGGEGGGGEGGGK","KGGGGGMMGGGGGK","KGGGGGGGGGGGGK"],
- happy:["KGGEGEGGEGEGGK","KGGGGGGGGGGGGK","KGPGGMMMMGGPGK","KGGGGGMMGGGGGK"],
+ happy:["KGGGEGGGGEGGGK","KGGEGEGGEGEGGK","KGPGGMMMMGGPGK","KGGGGGMMGGGGGK"],
  sad:["KGGGGGGGGGGGGK","KGGEEGGGGEEGGK","KGBGGGGGGGGGGK","KGBGGGMMGGGGGK"]};
 function sprite(f){
   const rows=[...BODY,...FACES[f],...FOOT];let r='';
@@ -204,7 +197,7 @@ let faceT;
 function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.innerHTML=sprite(f);clearTimeout(faceT);if(f!=='idle')faceT=setTimeout(()=>face('idle'),1600)}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
 
-let book=SAMPLE,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
+let book=null,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
 let allMarks={};
 
 const str=v=>v==null?'':String(v).trim();
@@ -215,9 +208,9 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)');
 
 function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
 function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.book&&o.book.sheets&&o.book.sheets.length){book=o.book;sheetI=Math.min(o.sheetI||0,book.sheets.length-1);allMarks=o.marks||{}}}catch(e){}}
-function persist(){if(book.sample)return;try{localStorage.setItem(KEY,JSON.stringify({book,sheetI,marks:allMarks}))}catch(e){}}
+function persist(){if(!book)return;try{localStorage.setItem(KEY,JSON.stringify({book,sheetI,marks:allMarks}))}catch(e){}}
 const mkKey=()=>book.sheets[sheetI].name+'|'+kCol+'|'+eCol;
-function saveMarks(){const o={};cards.forEach((c,i)=>{if(marks[i])o[c.k]=marks[i]});allMarks[mkKey()]=o;persist()}
+function saveMarks(){if(!book)return;const o={};cards.forEach((c,i)=>{if(marks[i])o[c.k]=marks[i]});allMarks[mkKey()]=o;persist()}
 function loadMarks(){const o=allMarks[mkKey()]||{};marks={};cards.forEach((c,i)=>{if(o[c.k])marks[i]=o[c.k]})}
 
 async function readFile(f){
@@ -235,7 +228,9 @@ async function readFile(f){
 }
 
 function renderTabs(){
-  $('#deckName').textContent=book.sample?'샘플 스테이지로 시작해요. 엑셀 파일을 불러오면 바뀝니다.':book.name+' · 스테이지 '+book.sheets.length+'개';
+  $('#stageArea').hidden=!book;
+  if(!book){$('#deckName').textContent='아직 불러온 파일이 없어요.';return}
+  $('#deckName').textContent=book.name+' · 스테이지 '+book.sheets.length+'개';
   const t=$('#stageSel');t.innerHTML='';
   book.sheets.forEach((sh,i)=>{const o=document.createElement('option');o.value=i;o.textContent='▶ '+sh.name;t.appendChild(o)});
   t.value=sheetI;
@@ -282,8 +277,16 @@ function makeOrder(){
   order=idx;pos=0;show();
 }
 
+function showEmpty(){
+  cards=[];order=[];pos=0;revealed=false;
+  $('#ko').textContent='불러온 파일이 없어요.';
+  $('#count').textContent='No. - / -';$('#mark').textContent='';
+  const a=$('#ans');a.innerHTML='';const h=document.createElement('div');h.className='hint';
+  h.innerHTML='한글·영어 문장이 담긴 엑셀 파일을 불러와 퀘스트를 시작하세요.<br>여기를 누르거나 파일을 화면에 끌어다 놓아도 돼요. <b class="blink">▼</b>';a.appendChild(h);stats();
+}
 function show(){
   revealed=false;checked=null;$('#typed').value='';$('#res').innerHTML='';
+  if(!book){showEmpty();return}
   const c=cards[order[pos]];
   if(!c){
     $('#ko').textContent=onlyWrong?'다시 볼 카드가 없어요. 스테이지 클리어!':'이 시트에서 한글·영어 짝을 찾지 못했어요. 위의 열 설정을 바꿔 보세요.';
@@ -361,7 +364,7 @@ function check(){
 }
 
 /* ---- events ---- */
-$('#card').addEventListener('click',()=>{if(window.getSelection().toString())return;toggle()});
+$('#card').addEventListener('click',()=>{if(!book){$('#file').click();return}if(window.getSelection().toString())return;toggle()});
 $('#stageSel').onchange=e=>openSheet(+e.target.value);
 $('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
 $('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
@@ -379,7 +382,7 @@ document.addEventListener('keydown',e=>{
   const tg=e.target.tagName;if(tg==='TEXTAREA'||tg==='SELECT'||tg==='INPUT')return;
   if(e.target.classList&&(e.target.classList.contains('btn')||e.target.classList.contains('tab'))&&(e.key===' '||e.key==='Enter'))return;
   if(e.key==='ArrowRight'){go(1)}else if(e.key==='ArrowLeft'){go(-1)}
-  else if(e.key===' '||(e.key==='Enter'&&e.target.id==='card')){e.preventDefault();toggle()}
+  else if(e.key===' '||(e.key==='Enter'&&e.target.id==='card')){e.preventDefault();if(!book&&e.target.id==='card'){$('#file').click();return}toggle()}
 });
 let dc=0;
 addEventListener('dragenter',e=>{e.preventDefault();dc++;document.body.classList.add('drag')});
@@ -387,7 +390,7 @@ addEventListener('dragleave',()=>{if(--dc<=0){dc=0;document.body.classList.remov
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();dc=0;document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)readFile(f)});
 
-face('idle');restore();renderTabs();openSheet(sheetI);
+face('idle');restore();renderTabs();if(book)openSheet(sheetI);else showEmpty();
 }
 </script>
 </body>
