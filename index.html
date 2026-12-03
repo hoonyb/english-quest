@@ -171,7 +171,7 @@ body.drag .drop{display:grid}
     <button class="btn" id="wrongOnly" aria-pressed="false">다시 볼 카드만</button>
     <button class="btn" id="restart">처음부터</button>
   </div>
-  <div class="keys">단축키 — Space: 영어 보기/숨기기 · ←/→: 이전/다음 · 입력칸 Enter: 확인, 확인 후 Enter: 다음 카드</div>
+  <div class="keys">단축키 — Space: 영어 보기/숨기기 · →: 영어 보기 → 다음 카드 · ←: 이전 · 입력칸 Enter: 확인, 확인 후 Enter: 다음 카드</div>
   <div class="note">첫 행은 제목 행으로 봅니다. '한국어/한글'과 'English/영어' 열을 먼저 찾고, 없으면 내용으로 짐작해요. 마지막에 연 파일과 시트별 O/X 기록은 이 브라우저에 저장돼요. 폰트: 갈무리11 (OFL)</div>
 </div>
 
@@ -310,6 +310,7 @@ function drawAns(animate){
 }
 
 function toggle(){if(!cards[order[pos]])return;revealed=!revealed;drawAns(revealed)}
+function step(){if(!order.length)return;if(!revealed){revealed=true;drawAns(true)}else go(1)}
 function go(d){if(!order.length)return;pos=(pos+d+order.length)%order.length;show()}
 function mark(v){const i=order[pos];if(i==null)return;marks[i]=v;saveMarks();drawAns();stats()}
 
@@ -366,7 +367,7 @@ function check(){
 /* ---- events ---- */
 $('#card').addEventListener('click',()=>{if(!book){$('#file').click();return}if(window.getSelection().toString())return;toggle()});
 $('#stageSel').onchange=e=>openSheet(+e.target.value);
-$('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
+$('#prev').onclick=()=>go(-1);$('#next').onclick=step;
 $('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
 $('#check').onclick=check;$('#clear').onclick=()=>{$('#typed').value='';$('#res').innerHTML='';$('#typed').focus()};
 $('#shuffle').onclick=e=>{shuffled=!shuffled;e.currentTarget.setAttribute('aria-pressed',shuffled);makeOrder()};
@@ -381,7 +382,7 @@ $('#typed').addEventListener('input',()=>{checked=null});
 document.addEventListener('keydown',e=>{
   const tg=e.target.tagName;if(tg==='TEXTAREA'||tg==='SELECT'||tg==='INPUT')return;
   if(e.target.classList&&(e.target.classList.contains('btn')||e.target.classList.contains('tab'))&&(e.key===' '||e.key==='Enter'))return;
-  if(e.key==='ArrowRight'){go(1)}else if(e.key==='ArrowLeft'){go(-1)}
+  if(e.key==='ArrowRight'){step()}else if(e.key==='ArrowLeft'){go(-1)}
   else if(e.key===' '||(e.key==='Enter'&&e.target.id==='card')){e.preventDefault();if(!book&&e.target.id==='card'){$('#file').click();return}toggle()}
 });
 let dc=0;
