@@ -99,7 +99,7 @@ textarea::placeholder{color:var(--dk)}
 .res{margin-top:12px;font-size:15px;line-height:1.8}
 .res .t{font-weight:700;font-size:18px}.res .t.ok{color:var(--g)}.res .t.no{color:var(--r)}
 .w{padding:0 3px}
-.w.miss{background:var(--y);color:var(--k)}.w.extra{text-decoration:line-through;color:var(--r)}
+.w.miss{background:var(--y);color:var(--k)}.w.wx{text-decoration:line-through;color:var(--r)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;align-items:center}
 .keys{font-size:12px;color:var(--gr);margin-top:20px;line-height:1.8}
 .note{font-size:12px;color:var(--pu);margin-top:6px}
@@ -119,6 +119,11 @@ body.drag .drop{display:grid}
 .masked .item:not(.open) .en{color:transparent;background:repeating-linear-gradient(90deg,var(--dk) 0 8px,var(--bg2) 8px 12px);user-select:none}
 .masked .item:not(.open) .extra{visibility:hidden}
 .item .extra{margin-top:10px}
+.item .pt{margin-top:12px;border-top:4px dotted var(--dk);padding-top:12px}
+.item .pt input{width:100%;border:0;padding:10px 12px;font-size:16px;background:var(--bg2);color:var(--w);box-shadow:inset 4px 4px 0 rgba(0,0,0,.5)}
+.item .pt input:focus-visible{outline:4px dashed var(--y);outline-offset:0}
+.item .pt input::placeholder{color:var(--dk)}
+.item .pt .res{margin-top:8px}.item .pt .res .t{font-size:15px}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:var(--k);font-weight:700;padding:8px 16px;z-index:8;display:none;box-shadow:-4px 0 0 0 var(--k),4px 0 0 0 var(--k),0 -4px 0 0 var(--k),0 4px 0 0 var(--k)}
 .toast.show{display:block}
 @media(max-width:600px){.selrow .pagew{flex:1 1 100%}.nav{grid-template-columns:1fr 1fr}#prev{order:1}#next{order:2}#markNo{order:3}#markOk{order:4}.card{min-height:250px}.keys{display:none}.slime{width:56px;height:44px;top:-50px}.meta{padding-right:64px}}
@@ -201,7 +206,7 @@ body.drag .drop{display:grid}
   <div id="studyView" hidden>
     <div class="shead">
       <span id="sCount" class="cnt"></span>
-      <button class="btn" id="maskBtn" aria-pressed="false">영어 가리기</button>
+      <span class="srow"><button class="btn" id="maskBtn" aria-pressed="false">영어 가리기</button> <button class="btn" id="typeBtn" aria-pressed="false">타이핑 연습</button></span>
     </div>
     <ol class="list" id="list"></ol>
   </div>
@@ -232,7 +237,8 @@ function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.in
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
 
 let book=null,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
-let allMarks={},pCol=-1,pKind='페이지',pageF='',mode='test',masked=false;
+let allMarks={},pCol=-1,pKind='페이지',pageF='',mode='test',masked=false,practice=false;const typedV=new Map(),typedDone=new Set();
+practice=true;try{practice=localStorage.getItem('wordquest.practice')!=='0'}catch(e){}
 try{mode=localStorage.getItem('wordquest.mode')==='study'?'study':'test'}catch(e){}
 
 const str=v=>v==null?'':String(v).trim();
@@ -271,7 +277,7 @@ function renderTabs(){
   t.value=sheetI;
 }
 
-function openSheet(i){
+function openSheet(i){typedV.clear();typedDone.clear();
   sheetI=i;persist();
   $('#stageSel').value=i;
   const rows=book.sheets[i].rows.filter(r=>r.some(c=>str(c)));
@@ -376,6 +382,22 @@ function renderList(){
     const en=document.createElement('p');en.className='en';en.textContent=c.e;
     li.append(im,ko,en);
     if(c.x.length){const x=document.createElement('div');x.className='extra';c.x.forEach(o=>{const sp=document.createElement('span');sp.append(o.l+' ');const bb=document.createElement('b');bb.textContent=o.v;sp.appendChild(bb);x.appendChild(sp)});li.appendChild(x)}
+    if(practice){
+      const box=document.createElement('div');box.className='pt';
+      const inp=document.createElement('input');inp.type='text';inp.placeholder='영어로 써 보고 Enter';inp.setAttribute('aria-label','No.'+(n+1)+' 영어 문장 입력');
+      inp.autocomplete='off';inp.setAttribute('autocapitalize','off');inp.spellcheck=false;inp.value=typedV.get(i)||'';
+      const rs=document.createElement('div');rs.className='res';rs.setAttribute('aria-live','polite');
+      inp.addEventListener('click',e=>e.stopPropagation());
+      inp.addEventListener('input',()=>{typedV.set(i,inp.value);typedDone.delete(i);rs.innerHTML=''});
+      inp.addEventListener('keydown',e=>{
+        if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();
+        if(!inp.value.trim())return;
+        typedDone.add(i);const g=grade(c.e,inp.value);rs.innerHTML='';showGrade(rs,g,true);li.classList.add('open');
+        if(g.exact){const nx=li.nextElementSibling&&li.nextElementSibling.querySelector('.pt input');if(nx){nx.focus();nx.scrollIntoView({block:'center',behavior:RM.matches?'auto':'smooth'})}}
+      });
+      if(typedDone.has(i)&&inp.value.trim()){showGrade(rs,grade(c.e,inp.value),true);li.classList.add('open')}
+      box.append(inp,rs);li.appendChild(box);
+    }
     li.addEventListener('click',()=>{if(masked)li.classList.toggle('open')});
     ul.appendChild(li);
   });
@@ -411,23 +433,27 @@ function lcs(a,b){
   while(i<m&&j<n){if(a[i]===b[j]){ua[i]=ub[j]=true;i++;j++}else if(d[i+1][j]>=d[i][j+1])i++;else j++}
   return{len:d[0][0],ua,ub};
 }
+function grade(e,raw){
+  const u=norm(raw),vs=variants(e),ut=u.split(' '),exact=vs.includes(u);let best=null;
+  vs.forEach(v=>{const vt=v.split(' '),r=lcs(ut,vt),sc=r.len/Math.max(ut.length,vt.length);if(!best||sc>best.sc)best={vt,r,sc}});
+  return{exact,best,ut};
+}
+function showGrade(res,g,short){
+  const{exact,best,ut}=g;
+  const t=document.createElement('div');t.className='t '+(exact?'ok':'no');
+  t.textContent=exact?(short?'✓ 정답!':'CRITICAL HIT! 정답이에요!'):`${short?'✗':'MISS…'} 일치율 ${Math.round(best.sc*100)}%`;res.appendChild(t);
+  if(exact)return;
+  const l1=document.createElement('div');l1.append('정답: ');best.vt.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ub[j]?'':' miss');s.textContent=w;l1.append(s,' ')});
+  const l2=document.createElement('div');l2.append('내 답: ');ut.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ua[j]?'':' wx');s.textContent=w;l2.append(s,' ')});
+  res.append(l1,l2);
+  if(!short){const n=document.createElement('div');n.className='hint';n.textContent='노란색은 빠진 단어, 줄 그은 건 더 들어간 단어예요. (대소문자·문장부호·줄임말은 무시)';res.appendChild(n)}
+}
 function check(){
   const c=cards[order[pos]];if(!c)return;
-  const u=norm($('#typed').value);if(!u){$('#typed').focus();return}
-  const vs=variants(c.e),ut=u.split(' ');
-  const exact=vs.includes(u);
-  let best=null;
-  vs.forEach(v=>{const vt=v.split(' '),r=lcs(ut,vt),sc=r.len/Math.max(ut.length,vt.length);if(!best||sc>best.sc)best={vt,r,sc}});
+  if(!norm($('#typed').value)){$('#typed').focus();return}
+  const g=grade(c.e,$('#typed').value),exact=g.exact;
   checked=exact?'ok':'no';
-  const res=$('#res');res.innerHTML='';
-  const t=document.createElement('div');t.className='t '+checked;
-  t.textContent=exact?'CRITICAL HIT! 정답이에요!':`MISS… 일치율 ${Math.round(best.sc*100)}%`;res.appendChild(t);
-  if(!exact){
-    const l1=document.createElement('div');l1.append('정답: ');best.vt.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ub[j]?'':' miss');s.textContent=w;l1.append(s,' ')});
-    const l2=document.createElement('div');l2.append('내 답: ');ut.forEach((w,j)=>{const s=document.createElement('span');s.className='w'+(best.r.ua[j]?'':' extra');s.textContent=w;l2.append(s,' ')});
-    res.append(l1,l2);
-    const n=document.createElement('div');n.className='hint';n.textContent='노란색은 빠진 단어, 줄 그은 건 더 들어간 단어예요. (대소문자·문장부호·줄임말은 무시)';res.appendChild(n);
-  }
+  const res=$('#res');res.innerHTML='';showGrade(res,g,false);
   const lvBefore=Object.values(marks).filter(v=>v==='ok').length;
   marks[order[pos]]=checked;saveMarks();revealed=true;drawAns();stats();
   face(exact?'happy':'sad');
@@ -440,6 +466,8 @@ $('#card').addEventListener('click',()=>{if(!book){$('#file').click();return}if(
 $('#stageSel').onchange=e=>openSheet(+e.target.value);
 $('#mTest').onclick=()=>setMode('test');$('#mStudy').onclick=()=>setMode('study');
 $('#maskBtn').onclick=e=>{masked=!masked;e.currentTarget.setAttribute('aria-pressed',masked);renderList()};
+$('#typeBtn').setAttribute('aria-pressed',practice);
+$('#typeBtn').onclick=e=>{practice=!practice;try{localStorage.setItem('wordquest.practice',practice?'1':'0')}catch(_){}e.currentTarget.setAttribute('aria-pressed',practice);renderList()};
 $('#pageSel').onchange=e=>{pageF=e.target.value;makeOrder()};
 $('#prev').onclick=()=>go(-1);$('#next').onclick=step;
 $('#markOk').onclick=()=>{mark('ok');face('happy');go(1)};$('#markNo').onclick=()=>{mark('no');face('sad');go(1)};
