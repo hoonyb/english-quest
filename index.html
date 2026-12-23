@@ -141,7 +141,7 @@ body.drag .drop{display:grid}
 
   <div id="stageArea" hidden>
   <div class="lbl">STAGE SELECT</div>
-  <div class="selrow"><div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div><div class="selwrap pagew" id="pageWrap" hidden><select id="pageSel" aria-label="페이지 선택"></select></div></div>
+  <div class="selrow"><div class="selwrap"><select id="stageSel" aria-label="스테이지 선택"></select></div><div class="selwrap pagew" id="pageWrap" hidden><select id="pageSel" aria-label="강의·페이지 선택"></select></div></div>
   <details class="cols">
     <summary>열 설정 (자동으로 찾았어요)</summary>
     <div class="colrow">
@@ -232,21 +232,21 @@ function face(f){const s=$('#slime');s.className='slime '+(f==='idle'?'':f);s.in
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1100)}
 
 let book=null,sheetI=0,header=[],data=[],kCol=0,eCol=1,cards=[],order=[],pos=0,revealed=false,marks={},onlyWrong=false,shuffled=false,checked=null,typer=null;
-let allMarks={},pCol=-1,pageF='',mode='test',masked=false;
+let allMarks={},pCol=-1,pKind='페이지',pageF='',mode='test',masked=false;
 try{mode=localStorage.getItem('wordquest.mode')==='study'?'study':'test'}catch(e){}
 
 const str=v=>v==null?'':String(v).trim();
 const HANGUL=/[가-힣]/g, LATIN=/[A-Za-z]/g;
 const cnt=(s,r)=>(s.match(r)||[]).length;
-const KO_H=/^(한국어|한글|국문|korean|뜻|의미|meaning|우리말)/i, EN_H=/^(english|영어|영문|eng|문장|단어|word)/i, SKIP_H=/^(no\.?|번호|#|외웠음|체크|check|확인|출처|페이지|page)$/i, PAGE_H=/^(페이지|page|p\.?|pg|쪽|강|강의)$/i;
+const KO_H=/^(한국어|한글|국문|korean|뜻|의미|meaning|우리말)/i, EN_H=/^(english|영어|영문|eng|문장|단어|word)/i, SKIP_H=/^(no\.?|번호|#|외웠음|체크|check|확인|출처|페이지|page|강의|강|lecture)$/i, LEC_H=/^(강의|강|lecture)$/i, PAGE_H=/^(페이지|page|p\.?|pg|쪽)$/i;
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 
 function showErr(m){const e=$('#err');e.textContent=m;e.hidden=!m}
-function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.book&&o.book.sheets&&o.book.sheets.length){book=o.book;sheetI=Math.min(o.sheetI||0,book.sheets.length-1);allMarks=o.marks||{}}}catch(e){}}
+function restore(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.marks)allMarks=o.marks;if(o&&o.book&&o.book.sheets&&o.book.sheets.length){book=o.book;sheetI=Math.min(o.sheetI||0,book.sheets.length-1)}}catch(e){}}
 function persist(){if(!book)return;try{localStorage.setItem(KEY,JSON.stringify({book,sheetI,marks:allMarks}))}catch(e){}}
-const mkKey=()=>book.sheets[sheetI].name+'|'+kCol+'|'+eCol;
+const mkKey=()=>book.sheets[sheetI].name+'|'+header[kCol]+'|'+header[eCol];
 function saveMarks(){if(!book)return;const o={};cards.forEach((c,i)=>{if(marks[i])o[c.k]=marks[i]});allMarks[mkKey()]=o;persist()}
-function loadMarks(){const o=allMarks[mkKey()]||{};marks={};cards.forEach((c,i)=>{if(o[c.k])marks[i]=o[c.k]})}
+function loadMarks(){const pre=book.sheets[sheetI].name+'|';let o=allMarks[mkKey()];if(!o){const k=Object.keys(allMarks).find(x=>x.startsWith(pre));o=k?allMarks[k]:{}}marks={};cards.forEach((c,i)=>{if(o[c.k])marks[i]=o[c.k]})}
 
 async function readFile(f){
   showErr('');
@@ -258,7 +258,7 @@ async function readFile(f){
     const sheets=wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false,blankrows:false}).map(r=>r.map(str))}))
       .filter(s=>s.rows.some(r=>r.some(c=>c)));
     if(!sheets.length){showErr('이 파일에서 내용이 있는 시트를 찾지 못했어요.');return}
-    book={name:f.name.replace(/\.[^.]+$/,''),sheets};sheetI=0;allMarks={};persist();renderTabs();openSheet(0);setMode(mode);toast('NEW QUEST!');
+    book={name:f.name.replace(/\.[^.]+$/,''),sheets};sheetI=0;persist();renderTabs();openSheet(0);setMode(mode);toast('NEW QUEST!');
   }catch(e){showErr('파일을 읽지 못했어요: '+e.message)}
 }
 
@@ -287,7 +287,8 @@ function openSheet(i){
     k=sc.reduce((b,s,j)=>s.ko>sc[b].ko?j:b,0);
     e=sc.reduce((b,s,j)=>(j!==k&&(b===k||s.en-s.ko>sc[b].en-sc[b].ko))?j:b,k===0?1:0);
   }
-  pCol=header.findIndex(x=>PAGE_H.test(str(x)));
+  pCol=header.findIndex(x=>LEC_H.test(str(x)));pKind='강의';
+  if(pCol<0){pCol=header.findIndex(x=>PAGE_H.test(str(x)));pKind='페이지'}
   kCol=k;eCol=e;fillSelects();build();
 }
 
@@ -309,10 +310,10 @@ function build(){
 function fillPages(){
   pageF='';const sel=$('#pageSel');sel.innerHTML='';
   const cnt={};cards.forEach(c=>{if(c.p)cnt[c.p]=(cnt[c.p]||0)+1});
-  const vals=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
+  let vals=Object.keys(cnt);if(vals.every(v=>/^\d/.test(v)))vals.sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));
   $('#pageWrap').hidden=vals.length<2;
   const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o)};
-  add('','▶ 전체 페이지 ('+cards.length+')');
+  add('','▶ 전체 '+pKind+' ('+cards.length+')');
   vals.forEach(v=>add(v,'▶ '+(/^\d+$/.test(v)?'p.'+v:v)+' ('+cnt[v]+')'));
 }
 const pool=()=>cards.map((_,i)=>i).filter(i=>!pageF||cards[i].p===pageF);
